@@ -7,7 +7,7 @@ Status against the rules R1–R10 of *HA, API GW, Redis & DRC — Application Te
 |---|---|---|
 | R1 WAF single entry | Ready (config) | Set `TRUST_PROXY` to the number of proxy hops (or their networks). The HA frontend (`nginx.conf.template`) listens on HTTP only; `nginx-ssl.conf` (TLS in the container) is for today's server only |
 | R2 FE on 2 nodes | Ready | `docker-compose.ha.frontend.yml`: no `container_name`, static files baked into the image, config from `BACKEND_UPSTREAM` |
-| R3 `/api` route | Ready (config) | Every endpoint is under `/api/`, auth is a Bearer token (no session cookie), so the ALB path rule `/api/*` → backend needs no app change. `BACKEND_API_ONLY=true` makes the backend answer nothing but `/api` and the health checks. Route list: `docs/API-ROUTES.md` |
+| R3 `/api` route | Ready (config) | Topology diagram: the ALB reaches **only the frontends**; the frontend nginx passes the browser's `/api/*` to the backends of both zones (`BACKEND_SERVERS` or `BACKEND_UPSTREAM`); external systems reach the backends through the API Gateway. Every endpoint is under `/api/` with a Bearer token, so no app change. `BACKEND_API_ONLY=true` makes the backend answer nothing but `/api` and the health checks. Route list: `docs/API-ROUTES.md` |
 | R4 No local state | Ready | Cache kept in sync across nodes (`storeMeta` version), uploads on the shared store (`UPLOADS_DIR`), login is a stateless JWT |
 | R5 Jobs once | Ready | CR creation email = DB queue claimed with `FOR UPDATE SKIP LOCKED`; Google Sheets sync and the no-op 24 h snapshot timer removed |
 | R6 Redis | Not used | PM needs no Redis. Do not add it: an empty Redis after DR would then matter |
@@ -19,15 +19,17 @@ Status against the rules R1–R10 of *HA, API GW, Redis & DRC — Application Te
 
 ## API Gateway (placeholder)
 
-Topology v3 sends browser `/api/*` through the ALB and keeps the API Gateway for external
-systems only. PM has two such APIs; they are **candidates for the gateway, pending Infra**:
+In the topology diagram the API Gateway carries the external systems' traffic to the backends
+(the browser's own `/api` goes ALB → frontend → backend, never through the gateway, so DWS Hub
+sign-in never depends on it). PM has two such APIs; they are **candidates for the gateway,
+pending Infra**:
 
 | API | Caller | Note for the gateway |
 |---|---|---|
 | `/api/v1/crs/*`, `/api/v1/initiatives/*` (+ `POST /api/auth/client-token`) | external systems using the public CR / initiative API | backend timeout 5 s |
 | `/api/v1/integrations/erp/*` | ERP (CR sync) | multipart up to 30 MB, backend timeout 30 s |
 
-Until the gateway exists they are reached through the ALB like the rest of `/api`, with PM's
+Until the gateway exists they are reached through the frontend like the rest of `/api`, with PM's
 own client-credentials tokens; PM checks each client's scopes either way. Moving to Hub-issued
 client-credentials tokens is a later code change.
 
@@ -49,7 +51,7 @@ reached; the app is not affected.
 | `PG_POOL_MAX` | 10 | DB connections per node. 2 nodes = 2 × this on the shared RDS |
 | `PG_CONNECT_TIMEOUT_MS` / `PG_IDLE_TIMEOUT_MS` | 10000 / 30000 | |
 | `SCHEMA_SETUP` | auto | `skip` when migrations run as a one-off step before the rollout |
-| `BACKEND_API_ONLY` | unset (= also serves the web app) | `true` behind the ALB: only `/api/*` and the health checks; set in `docker-compose.ha.backend.yml` |
+| `BACKEND_API_ONLY` | unset (= also serves the web app) | `true` in the HA layout: only `/api/*` and the health checks; set in `docker-compose.ha.backend.yml` |
 | `TRUST_PROXY` | unset | Proxy hops to trust for `X-Forwarded-*`, e.g. `2`, or networks `192.168.0.0/16` |
 | `UPLOADS_DIR` | `/app/uploads` | Shared file store, the same on every node and in DR |
 | `SHUTDOWN_TIMEOUT_MS` | 25000 | Drain time on SIGTERM; keep below the container's `stop_grace_period` (30 s) |
@@ -67,7 +69,7 @@ Frontend (HA): `BACKEND_UPSTREAM`, e.g. `http://pm-api.internal:13000`.
 | Frontend `GET /health` | nginx is up |
 
 ## ALB and gateway limits to confirm for our edition
-- ALB (browser traffic): document upload multipart up to 10 MB, Excel project import 5 MB; idle timeout ≥ 60 s.
+- ALB and frontend nginx (browser traffic): document upload multipart up to 10 MB, Excel project import 5 MB; idle timeout ≥ 60 s.
 - API Gateway (when it exists): ERP CR document multipart up to 30 MB, timeout ≥ 30 s.
 - Response: document download streams up to 10 MB.
 - Timeouts: `/api/v1/*` answers within 5 s (backend limit); no other call is long-running.
