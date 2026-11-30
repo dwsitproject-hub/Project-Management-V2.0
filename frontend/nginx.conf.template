@@ -4,9 +4,11 @@
 # rendered with envsubst, so the same image runs on every node, in staging and in DR,
 # with no IP address baked in. TLS ends at the WAF / ALB, so this listens on plain HTTP.
 #
-#   BACKEND_UPSTREAM  where /api/ goes until the API Gateway route is live, as a DNS
-#                     name, e.g. http://pm-api.internal:3000 (PrivateZone). Once the ALB
-#                     sends /api/* to the API Gateway, requests never reach this block.
+#   BACKEND_UPSTREAM  where /api/ goes, as a DNS name, e.g. http://pm-api.internal:13000
+#                     (PrivateZone / internal load balancer), or BACKEND_SERVERS: the
+#                     backends of both zones, spread by nginx (start-nginx.sh). The ALB
+#                     reaches only the frontends, so every browser API call passes here;
+#                     external systems reach the backends through the API Gateway.
 server {
     listen 80;
     server_name _;

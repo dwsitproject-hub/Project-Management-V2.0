@@ -24,6 +24,9 @@ if [ -n "${BACKEND_SERVERS:-}" ]; then
 elif [ -n "${BACKEND_UPSTREAM:-}" ]; then
   echo "nginx: HA mode, /api/ -> ${BACKEND_UPSTREAM}"
   envsubst '${BACKEND_UPSTREAM}' < /etc/nginx/pm/nginx.conf.template > "$CONF"
+elif [ "${PM_HA_MODE:-}" = "true" ]; then
+  echo "nginx: HA mode needs BACKEND_SERVERS or BACKEND_UPSTREAM - refusing to start" >&2
+  exit 1
 else
   ENV_TYPE="${NGINX_ENV:-local}"
   echo "nginx: using config for environment: ${ENV_TYPE}"

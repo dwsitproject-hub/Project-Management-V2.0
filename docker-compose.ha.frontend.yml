@@ -4,8 +4,11 @@
 #
 #   docker compose -f docker-compose.ha.frontend.yml --env-file .env up -d
 #
-#   BACKEND_UPSTREAM   where /api/ goes until the ALB sends /api/* to the backends,
-#                      by DNS name, e.g. http://pm-api.internal:13000 (no IP addresses)
+#   BACKEND_UPSTREAM   where /api/ goes (the ALB reaches only the frontends, so this proxy
+#                      carries every browser API call), by DNS name, e.g. an internal load
+#                      balancer http://pm-api.internal:13000 (no IP addresses)
+#   BACKEND_SERVERS    instead of BACKEND_UPSTREAM: the backends of BOTH zones, spread by
+#                      nginx, e.g. "pm-api-a.internal:13000 pm-api-b.internal:13000"
 #   PM_FRONTEND_IMAGE  the ACR image tag (static files are baked into the image)
 services:
   frontend:
@@ -14,7 +17,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     environment:
-      - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:?set BACKEND_UPSTREAM, e.g. http://pm-api.internal:13000}
+      # set ONE of these two; with neither, the container refuses to start (PM_HA_MODE)
+      - PM_HA_MODE=true
+      - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:-}
+      - BACKEND_SERVERS=${BACKEND_SERVERS:-}
     ports:
       - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_HOST_PORT:-8081}:80"
     healthcheck:

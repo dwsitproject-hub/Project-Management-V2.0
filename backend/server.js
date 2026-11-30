@@ -36,8 +36,9 @@ app.use(morgan('dev', { skip: (req) => /^\/(api\/)?health(\/|$)/.test(req.path) 
 // In production, frontend is served by the separate frontend container (nginx)
 const frontendPath = path.join(__dirname, '..', 'frontend');
 // BACKEND_API_ONLY=true: the backend answers only /api/* and the health checks; the web
-// app comes from the frontend nodes (topology v3: the ALB sends /api/* here and everything
-// else to the frontend, and nothing but /api may be exposed on a backend). Unset keeps
+// app comes from the frontend nodes (topology: the ALB reaches only the frontends, whose
+// nginx passes /api/* here; external systems come through the API Gateway; nothing but /api
+// may be exposed on a backend). Unset keeps
 // serving the web app here too, as today's single server may still route the whole site
 // to this port.
 const API_ONLY = String(process.env.BACKEND_API_ONLY || '').toLowerCase() === 'true';
@@ -104,8 +105,8 @@ app.use('/api/departments', authenticateToken, requireAdmin, departmentsRouter);
 app.use('/api/erp-modules', authenticateToken, erpModulesRouter);
 app.use('/api/management-dashboard', authenticateToken, managementDashboardRouter);
 
-// Health — for the ALB / API Gateway health checks. Also under /api/ so a check sent
-// through the gateway's /api/* route reaches it.
+// Health — for load balancer / API Gateway health checks (and the frontend's upstream). Also
+// under /api/ so a check sent through the frontend or the gateway's /api/* route reaches it.
 //   /health/live   the process is up (never touches the DB)
 //   /health/ready  ready for traffic: DB answers within 2 s, uploads folder is the shared
 //                  mount (when UPLOADS_REQUIRE_NETWORK_FS=true), and not shutting down
