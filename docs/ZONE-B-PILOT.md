@@ -274,12 +274,28 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'pm_pilot
 Then PuTTY on 172.31.96.51 (BE): `docker ps --filter name=pm-pilot-api` shows both still up,
 and `curl -s http://172.31.96.51:13001/health/ready` answers `{"ok":true,"db":"ok",…}`.
 
-## 11. Later: ALB, API Gateway and HTTPS
+## 11. Behind the ALB, and what comes later
 
-When Cloud Infra delivers them (docs/HA-READINESS.md and the "Wave 1 requests" doc):
-1. ALB target groups: FE 172.31.96.50:8082 (`/health`) and BE 172.31.96.51:13001 + :13002
-   (`/health/ready`), 30 s drain. TLS ends at the WAF / ALB.
-2. `TRUST_PROXY` in `pilot.env` = the number of proxy hops in front of the backend.
+**Done (30 Nov 2026), on ALB-Local** (private ALB, VIP 172.28.92.68 in zone A and
+172.31.106.17 in zone B), following the topology diagram: the ALB reaches **only the
+frontend**; the frontend nginx passes `/api/*` to both backend containers.
+
+| Item | Value |
+|---|---|
+| Server group `pm-pilot-web` | 172.31.96.50:8082, health check `HEAD /health`, 30 s draining, no session persistence |
+| HTTP:80 listener rule `pm-pilot-web` | Domain `pm-pilot.kpndomain.com` → `pm-pilot-web` (all other names still go to the default `ECS-APP`) |
+| Security group KPN-EUP | 8082 from 172.28.80.0/20 and 172.31.96.0/20 (the ALB's own addresses in both zones) |
+| Test name on a laptop | hosts file: `172.28.92.68 pm-pilot.kpndomain.com`, then `http://pm-pilot.kpndomain.com` |
+
+No backend port is opened to the ALB: browser API calls go ALB → frontend → backend, and
+external systems will go API Gateway → backend once the gateway exists (placeholder).
+Open: the office route covers 172.31.96.50 but not the ALB's zone B address 172.31.106.17
+(the whole 172.31.96.0/20 must go through the IPsec tunnel).
+
+Later:
+1. API Gateway for external systems (`/api/v1/*`, ERP CR sync) → the backends.
+2. `TRUST_PROXY` in `pilot.env` = the number of proxy hops in front of the backend
+   (today 1: the frontend nginx).
 3. SSL to the database: put the ApsaraDB CA file in `/opt/pm-pilot/certs`, mount it, set
    `DATABASE_SSL=verify-ca` and `DATABASE_SSL_CA`.
 4. For production on these servers: the production database and the real `APPs/PM` share
