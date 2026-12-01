@@ -15,6 +15,9 @@ if [ -n "${BACKEND_SERVERS:-}" ]; then
       echo "    server $s max_fails=2 fail_timeout=10s;"
     done
     echo "    keepalive 16;"
+    # Drop idle connections before a load balancer in front of the backends does (ALB
+    # idle timeout 15 s by default): a POST on a connection it just closed is not retried.
+    echo "    keepalive_timeout 10s;"
     echo "}"
   } > /etc/nginx/conf.d/00-pm-upstream.conf
   BACKEND_UPSTREAM=http://pm_backend
