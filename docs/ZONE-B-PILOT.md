@@ -348,3 +348,85 @@ DMS, remove the whitelist entries, and delete the `PM-PILOT` folder.
 | No e-mail in Mailpit | `dc.sh be logs pm-api-1 \| grep "CR EMAIL"`; only SAP FICO / SAP NON FICO CRs send one |
 | `copy-db.sh`: `connection refused` / `timeout` | whitelist the BE on that RDS instance (§3) |
 | Browser cannot open `:8082` | security group: office / VPN → 172.31.96.50:8082 |
+
+## 16. A second backend server in Zone A
+
+Goal: one backend server per zone behind both frontends, so losing all of Zone B (or Zone A)
+leaves the app up. Until now both API containers ran on one Zone B server.
+
+| Server | Private IP | Runs |
+|---|---|---|
+| FE A | 172.28.85.50 | `pm-pilot-web` |
+| FE B | 172.31.96.50 | `pm-pilot-web` |
+| **BE A (new)** | **172.28.85.51** (use yours) | `pm-api-1`, `pm-api-2` (+ an idle Mailpit) |
+| BE B | 172.31.96.51 | `pm-api-1`, `pm-api-2`, the **shared** Mailpit |
+
+**Before you start**
+- BE A comes from a **clean image** (Ubuntu + Docker + compose v2 + git + cifs-utils), in the
+  Zone A vSwitch and security group KPN-EUP. Do **not** clone BE B: its disk carries the
+  production backends and host cron jobs, which would start at boot inside Zone A, next to
+  the production databases.
+- Whitelist 172.28.85.51 on the staging RDS (§3). Four API containers × `PG_POOL_MAX=10` =
+  40 connections: check `SHOW max_connections;` on that instance.
+- Security group: 13001–13002 on BE A from 172.28.85.50 and 172.31.96.50; 1025 on BE B
+  from 172.28.85.51 (BE A sends its e-mails to BE B's Mailpit, so "one e-mail per CR" can be
+  checked in one inbox).
+- Both backends must see the **same** files: both mount `APPs/dev/PM-PILOT` (§6). Zone B
+  cannot reach the Synology yet (pilot finding 4), so step 1 comes first.
+
+**1. BE B — reach the Synology**
+```bash
+ip route get 172.30.1.94; ip route | grep 172.30
+timeout 5 bash -c '</dev/tcp/172.30.1.94/445' && echo SMB OK || echo SMB BLOCKED
+```
+A route `via 172.28.95.253` (Zone A's gateway, copied with the disk) or `dev br-…` (a Docker
+network holding 172.30.0.0/16) hides the Synology: delete that route or network, and the line
+that sets it (`grep -rn 172.30 /etc/netplan /etc/network /etc/rc.local`). Still BLOCKED → the
+network team allows 172.31.96.0/20 → 172.30.1.94:445 through the tunnel and the Synology
+firewall. Then mount it (§6). If the pilot ran on a local folder so far, copy those files in
+once: `cp -a /opt/pm-pilot/uploads/. /mnt/pm-pilot-nas/`, set `PM_NAS_MOUNT=/mnt/pm-pilot-nas`
+(.env) and `UPLOADS_REQUIRE_NETWORK_FS=true` (pilot.env).
+
+**2. BE B — share its Mailpit**, then redeploy (rolling, no downtime):
+```bash
+echo 'PM_MAILPIT_SMTP_BIND=172.31.96.51' >> /opt/pm-pilot/.env
+bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh be HA
+```
+
+**3. BE A — code, settings, files, deploy**
+1. Code: clone the repo to `/opt/Project-Management-V2.0` as in §5.
+2. Settings: copy BE B's three files (they must match: the **same `JWT_SECRET`**, or a
+   sign-in on one zone is rejected by the other):
+   ```bash
+   mkdir -p /opt/pm-pilot && scp root@172.31.96.51:'/opt/pm-pilot/{.env,pilot.env,secrets.pilot.env}' /opt/pm-pilot/ && chmod 600 /opt/pm-pilot/secrets.pilot.env
+   ```
+   (no SSH between the servers → paste the contents by hand).
+3. Edit for this server: in `.env` `PM_BE_IP=172.28.85.51` and delete the
+   `PM_MAILPIT_SMTP_BIND` line; in `pilot.env` `SMTP_HOST=172.31.96.51`.
+4. On **both** backends set `FRONTEND_URL` and `APP_PUBLIC_ORIGIN` in `pilot.env` to
+   `http://pm-pilot.kpndomain.com` (the name users now open).
+5. `bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/preflight.sh be` → no FAIL lines;
+   keep `PM_SUBNET` if preflight accepts it.
+6. Mount the Synology folder (§6) and check `findmnt /mnt/pm-pilot-nas`.
+7. `bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh be HA`, then
+   `curl -s http://172.28.85.51:13001/health/ready` → `{"ok":true,"db":"ok","files":"ok"}`.
+
+**4. Frontends — four backends**, one frontend at a time, drained first:
+1. ALB-Local → `pm-pilot-web` → that frontend's weight **0**; wait 10 s.
+2. On that frontend, in `/opt/pm-pilot/.env`:
+   `PM_BACKENDS=172.28.85.51:13001 172.28.85.51:13002 172.31.96.51:13001 172.31.96.51:13002`
+3. `dc.sh fe up -d --force-recreate`, then `curl -s http://<FE IP>:8082/api/health/ready`.
+4. Weight back to **100**. Repeat on the other frontend.
+
+**5. Tests** (laptop loop from §11 running throughout)
+
+| # | Test | Pass |
+|---|---|---|
+| T1 | `ha-check.js` across the zones, on BE B: `dc.sh be run --rm --no-deps -e PM_LOCAL_EMAIL=<you> -e HA_NODE1=http://172.31.96.51:13001 -e HA_NODE2=http://172.28.85.51:13001 pm-api-1 node backend/scripts/ha-check.js` | all PASS (data, one e-mail per CR, shared files) |
+| T2 | Zone B backend down: on BE B `dc.sh be stop pm-api-1 pm-api-2` | loop stays 200; start again |
+| T3 | Zone A backend down: the same on BE A | loop stays 200; start again |
+| T4 | **Zone B outage**: stop FE B's `pm-pilot-web` and BE B's two APIs together | a few failures for ≤ ~8 s, then all 200 |
+| T5 | Browser: signed in, open and save a project during T2–T4 | stays signed in, saves land |
+
+In T4 the shared Mailpit goes down with Zone B; that is a pilot-only effect (production uses
+the mail relay).
