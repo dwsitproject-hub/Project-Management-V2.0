@@ -2,8 +2,8 @@
 # PM Tool — Zone B HA pilot preflight - READ-ONLY, changes nothing (docs/ZONE-B-PILOT.md §1, §5).
 # Run on each Zone B server and paste the whole output back for review:
 #
-#   bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/preflight.sh be     # on 172.31.96.51
-#   bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/preflight.sh fe     # on 172.31.96.50
+#   bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/preflight.sh be     # on 172.28.96.51
+#   bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/preflight.sh fe     # on 172.28.96.50
 #
 # Every line starts with OK / WARN / FAIL / INFO. (From the prod-deploy-prep template.)
 set -u
@@ -24,7 +24,7 @@ if [ "$ROLE" = be ]; then
 else
   PORTS="${PORTS:-8082}"
   NAS=no
-  TCP_CHECKS="${TCP_CHECKS:-172.31.96.51:22}"
+  TCP_CHECKS="${TCP_CHECKS:-172.28.96.51:22}"
   URL_CHECKS="${URL_CHECKS:-https://registry-1.docker.io/v2/ https://github.com}"
 fi
 APP_HOST="${APP_HOST:-pm.energi-up.com}"

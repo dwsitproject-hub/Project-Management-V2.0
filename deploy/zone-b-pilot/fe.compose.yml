@@ -1,4 +1,4 @@
-# PM Tool — Zone B HA pilot, FRONTEND server (172.31.96.50). Guide: docs/ZONE-B-PILOT.md
+# PM Tool — Zone B HA pilot, FRONTEND server (172.28.96.50). Guide: docs/ZONE-B-PILOT.md
 #
 # nginx serves the web app and spreads /api/ over BOTH backend containers on the BE
 # server (PM_BACKENDS) — standing in for the ALB / API Gateway until they exist. Plain

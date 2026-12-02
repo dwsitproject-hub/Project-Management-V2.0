@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copies the PRODUCTION PM database into the pilot's OWN database (docs/ZONE-B-PILOT.md §3).
 # Production is only READ (pg_dump); every write goes to the pilot database. You type
-# each password at its prompt; nothing is stored. Run on the BE server 172.31.96.51:
+# each password at its prompt; nothing is stored. Run on the BE server 172.28.96.51:
 #
 #   bash /opt/Project-Management-V2.0/deploy/zone-b-pilot/copy-db.sh
 #   DUMP_FILE=prod-copy-YYYYMMDD-HHMM.dump bash ...copy-db.sh    # restore an earlier copy again

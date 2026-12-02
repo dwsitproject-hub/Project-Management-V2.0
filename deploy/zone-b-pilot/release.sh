@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deploy a version of PM to the Zone B pilot, on ONE server (docs/ZONE-B-PILOT.md §7, §8, §12).
 #
-#   /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh be HA         # BE 172.31.96.51 first
-#   /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh fe HA         # then FE 172.31.96.50
+#   /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh be HA         # BE 172.28.96.51 first
+#   /opt/Project-Management-V2.0/deploy/zone-b-pilot/release.sh fe HA         # then FE 172.28.96.50
 #   ... be de5472e      a commit,  ... be v2.1.0   a tag,  ... be HA    the branch's latest commit
 #
 # Guarded: refuses when the filled-in files still hold FILL_ values or the checkout has

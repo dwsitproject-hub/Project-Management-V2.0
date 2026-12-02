@@ -1,4 +1,4 @@
-# PM Tool — Zone B HA pilot, BACKEND server (172.31.96.51). Guide: docs/ZONE-B-PILOT.md
+# PM Tool — Zone B HA pilot, BACKEND server (172.28.96.51). Guide: docs/ZONE-B-PILOT.md
 #
 # Two identical API containers (ports 13001 and 13002 unless .env says otherwise) on ONE database and ONE shared
 # uploads folder: the same shape as two backend nodes behind the ALB later. Mailpit
@@ -60,6 +60,6 @@ networks:
     ipam:
       config:
         # A fixed subnet with NO default, chosen by preflight.sh. These servers sit in
-        # 172.31.x and the Synology is 172.30.1.94: an auto-allocated Docker network in
-        # 172.29-172.31 would cut the host off from them.
+        # 172.28.x and the Synology is 172.30.1.94: an auto-allocated Docker network in
+        # 172.17-172.31 would cut the host off from them.
         - subnet: ${PM_SUBNET:?set PM_SUBNET in /opt/pm-pilot/.env - run preflight.sh}
